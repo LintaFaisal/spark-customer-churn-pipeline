@@ -1,4 +1,4 @@
-TARGET & FEATURE LEAKAGE AUDIT (MEMBER 1)
+TARGET & FEATURE LEAKAGE AUDIT
 All 21 columns in data/WA_Fn-UseC_-Telco-Customer-Churn.csv were inspected.
 'customerID' (unique identifier) and 'Churn' (post-outcome target label) are strictly excluded from input features.
 All remaining 19 predictors (demographics, phone/internet services, contract type, payment method, tenure, and monthly/total charges) represent active pre-churn customer states recorded before any cancellation decision.
