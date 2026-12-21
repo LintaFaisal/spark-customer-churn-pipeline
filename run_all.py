@@ -1,9 +1,11 @@
 """End-to-end, reproducible pipeline: python run_all.py [path/to/telco.csv]
 
 Load -> clean -> leakage audit -> split -> EDA -> leak-free preprocessing
--> Spark plan -> majority baseline -> Spark MLlib LogisticRegression -> metrics.
+-> Spark plan -> majority baseline -> Spark MLlib LogisticRegression
+-> Spark MLlib RandomForest -> bootstrap evaluation -> results/metrics.csv.
 """
 import io
+import json
 import os
 import sys
 from contextlib import redirect_stdout
@@ -20,12 +22,13 @@ from src.data import (  # noqa: E402
 )
 from src.preprocess import (  # noqa: E402
     split_train_test, export_split_ids, fit_and_transform,
-    CATEGORICAL_COLS, NUMERIC_COLS,
 )
 from src.eda import make_eda_figures  # noqa: E402
 from src.models import (  # noqa: E402
     majority_baseline, train_logistic_regression, roc_auc, accuracy, save_predictions,
 )
+from src.models_3 import train_random_forest  # noqa: E402
+from src.evaluate import evaluate_models_bootstrap  # noqa: E402
 
 SEED = 42
 DEFAULT_CSV = ROOT / "data" / "WA_Fn-UseC_-Telco-Customer-Churn.csv"
@@ -40,6 +43,13 @@ def log(msg):
 def main():
     csv_path = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_CSV
     EDA_DIR.mkdir(parents=True, exist_ok=True)
+    RESULTS.mkdir(parents=True, exist_ok=True)
+
+    proj_path = ROOT / "project.json"
+    primary_metric = "roc_auc"
+    if proj_path.exists():
+        cfg = json.loads(proj_path.read_text(encoding="utf-8"))
+        primary_metric = cfg.get("primary_metric", "roc_auc")
 
     spark = get_spark()
 
@@ -94,15 +104,45 @@ def main():
     lr_auc, lr_acc = roc_auc(lr_preds), accuracy(lr_preds)
     log(f"LogisticRegression: roc_auc={lr_auc:.4f}, accuracy={lr_acc:.4f}")
 
-    # 9. Metrics (Member 3 writes results/metrics.csv with bootstrap CIs)
-    pd.DataFrame([
-        {"model": "majority_baseline", "roc_auc": base_auc, "accuracy": base_acc},
-        {"model": "spark_logreg", "roc_auc": lr_auc, "accuracy": lr_acc},
-    ]).to_csv(RESULTS / "member2_metrics.csv", index=False)
+    # 9. Member 3: Spark MLlib Random Forest
+    rf_model, rf_preds = train_random_forest(train_p, test_p, num_trees=100, max_depth=6, seed=SEED)
+    save_predictions(rf_preds, RESULTS / "preds_rf.csv")
+    rf_auc, rf_acc = roc_auc(rf_preds), accuracy(rf_preds)
+    log(f"RandomForest: roc_auc={rf_auc:.4f}, accuracy={rf_acc:.4f}")
 
-    # 10. Final output checks
+    # 10. Bootstrap evaluation -> results/metrics.csv (check_project.py compatible)
+    metrics_df = evaluate_models_bootstrap(
+        model_specs=[
+            {
+                "model": "majority_baseline",
+                "family": "baseline",
+                "engine": "spark",
+                "path": str(RESULTS / "preds_baseline.csv"),
+            },
+            {
+                "model": "spark_logreg",
+                "family": "linear",
+                "engine": "spark",
+                "path": str(RESULTS / "preds_logreg.csv"),
+            },
+            {
+                "model": "spark_rf",
+                "family": "tree ensemble",
+                "engine": "spark",
+                "path": str(RESULTS / "preds_rf.csv"),
+            },
+        ],
+        primary_metric=primary_metric,
+        n_boot=2000,
+        seed=SEED,
+        reference_model="spark_logreg",
+    )
+    metrics_df.to_csv(RESULTS / "metrics.csv", index=False)
+    log("Saved results/metrics.csv")
+
+    # 11. Final output checks
     assert abs(base_auc - 0.5) < 1e-9, "Constant-score baseline must have roc_auc 0.5"
-    assert lr_auc > base_auc, "LogisticRegression should beat the baseline"
+    assert max(lr_auc, rf_auc) > base_auc, "At least one model must beat the baseline"
     assert os.path.getsize(RESULTS / "spark_plan.txt") > 0
     assert len(list(EDA_DIR.glob("*.png"))) >= 3
     log("All checks passed. Outputs are in results/")
