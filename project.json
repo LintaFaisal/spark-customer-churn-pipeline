@@ -1,0 +1,48 @@
+
+{
+  "title": "Scalable Customer Churn Prediction Using Apache Spark",
+  "group": [
+    {
+      "name": "Amina Tahir",
+      "reg_id": "582872",
+      "owns": [
+        "data collection and initial inspection",
+        "data cleaning and quality assessment",
+        "leakage audit and train/test split",
+        "exploratory data analysis",
+        "Spark preprocessing pipeline"
+      ]
+    },
+    {
+      "name": "Simrah",
+      "reg_id": "581512",
+      "owns": [
+        "majority-class baseline",
+        "Spark MLlib classification model",
+        "Spark execution plan",
+        "end-to-end automation (run_all.py)"
+      ]
+    },
+    {
+      "name": "Linta Faisal",
+      "reg_id": "582493",
+      "owns": [
+        "alternative model family",
+        "model evaluation",
+        "bootstrap confidence intervals and statistical comparison",
+        "report and presentation slides"
+      ]
+    }
+  ],
+  "problem": "classification",
+  "target": "Churn",
+  "id_column": "customerID",
+  "primary_metric": "roc_auc",
+  "dataset": {
+    "file": "data/WA_Fn-UseC_-Telco-Customer-Churn.csv",
+    "source": "https://www.kaggle.com/datasets/blastchar/telco-customer-churn",
+    "rows": 7043,
+    "features": 21
+  },
+  "entry_point": "run_all.py"
+}
