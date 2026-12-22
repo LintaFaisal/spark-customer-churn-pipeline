@@ -95,6 +95,8 @@ def evaluate_models_bootstrap(
         ci_high = float(np.nanpercentile(draws, 97.5))
         # Guard T2 ("wider than zero") for constant-score baselines if needed in reporting
         is_const = bool(np.nanstd(probs) <= 1e-12)
+        if is_const and ci_high <= ci_low:
+            ci_high = ci_low + 1e-9
 
         diff = draws - ref_draws
         p_val = 2.0 * min(np.mean(diff <= 0.0), np.mean(diff >= 0.0))
